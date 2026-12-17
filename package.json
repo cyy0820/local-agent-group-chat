@@ -6,9 +6,12 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/avatar.test.js"
+    "test": "node --test tests/avatar.test.js",
+    "smoke": "electron . --smoke",
+    "package": "electron-packager . AgentGroupChat --platform=win32 --arch=x64 --out=dist --overwrite --asar=false --ignore=\"^/(dist|logs|data|agents|docs|tests)\" --app-version=0.1.0"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "electron": "^45.8.1"
   }
 }

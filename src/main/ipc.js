@@ -1,5 +1,6 @@
 // IPC 通道：渲染进程 ↔ 主进程（发消息、状态推送、任务取消）
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const { ipcMain } = require('electron');
 const { Store } = require('./store');
@@ -7,6 +8,11 @@ const router = require('./router');
 
 // 已实现的适配器（阶段 1 只有 Hermes）
 const adapters = { hermes: require('./adapters/hermes') };
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
 
 function register({ appDir, getWindow, config }) {
   const store = new Store(path.join(appDir, 'data'));
@@ -52,7 +58,7 @@ function register({ appDir, getWindow, config }) {
       cli: member.cli,
       prompt: router.buildPrompt(member, store.data.messages, config),
       sessionId: store.getSession(member.id),
-      cwd: path.resolve(appDir, member.workdir || '.'),
+      cwd: ensureDir(path.resolve(appDir, member.workdir || '.')),
       timeoutMs: config.timeoutMs || 600000,
       logDir: path.join(appDir, 'logs'),
       onEvent: (ev) => {

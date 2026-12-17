@@ -11,9 +11,9 @@
 | 阶段 | 内容 | 状态 |
 |------|------|------|
 | 阶段 0 | 本机探测（node / 三个 CLI / GitHub） | ✅ 2026-12-17 |
-| 阶段 1 | Electron 骨架 + 群聊界面 + 只接 Hermes | 🟡 进行中（@Hermes 对话、记录持久化、头像状态切换已跑通；待：@ 弹窗、桌面快捷方式/打包） |
+| 阶段 1 | Electron 骨架 + 群聊界面 + 只接 Hermes | ✅ 2026-12-17（@Hermes 对话/续聊、记录持久化、头像状态切换、@ 成员弹窗、打包绿色版 + 桌面快捷方式） |
 | 阶段 2 | 接 Claude Code、Codex，流式/续聊/取消/超时 | ⬜ 待做 |
-| 阶段 3 | 群主模式、多状态头像图、任务区、导出 | ⬜ 待做 |
+| 阶段 3 | 群主模式、多状态头像图、任务区、导出 | 🟡 多状态头像图已提前在阶段 1 完成，用时/token 已显示；待：群主模式、导出记录 |
 | 阶段 4 | DeepSeek Harness（可选） | ⬜ 待做 |
 
 ### 阶段 0 探测结果（2026-12-17）
@@ -75,13 +75,24 @@ logs/                  子进程原始输出
 
 ## 如何启动
 
+开发态（在项目根目录）：
+
 ```bash
-cd D:\33485\local-agent-group-chat
-npm start                     # 开发态启动（Electron 窗口）
-npm test                      # 头像状态图/回退检查
-electron . --smoke            # 自测：切换 6 个状态 + 真实 @Hermes 一次，输出 SMOKE_RESULT
+npm install       # 装依赖；Electron 下载慢时设 ELECTRON_MIRROR 为国内镜像
+npm start         # 启动 Electron 窗口
+npm test          # 头像状态图/回退检查
+npm run smoke     # 自测：切换 6 个头像状态 + 真实 @Hermes 一次，输出 SMOKE_RESULT
+npm run package   # 打包绿色版到 dist/AgentGroupChat-win32-x64/
 ```
 
-- 首次使用把 `config.example.json` 复制成 `config.json`，把 `members[].cli` 改成你本机的命令路径（本机 Hermes 用绝对路径），`enabled` 表示是否接入（阶段 1 只有 hermes 为 true）。
+打包版：双击 `dist/AgentGroupChat-win32-x64/AgentGroupChat.exe` 即可（可自己给 exe 建桌面快捷方式）。
+
+- 体积约 363 MB（Electron 45.8.1 未压缩绿色版）；空闲时约 320 MB 内存（4 个进程合计）。
+- 打包版的配置、记录、日志都在 `resources/app/` 下：`config.json`、`data/chat.json`、`logs/`；改 `config.json` 不用重新打包，重启应用生效。
+
+使用说明：
+
+- 首次使用把 `config.example.json` 复制成 `config.json`，把 `members[].cli` 改成命令行里能跑的可执行文件路径（例如本机 `hermes` 的完整路径），`enabled` 表示是否接入（阶段 1 只有 hermes 为 true）。
+- 输入框里输入 `@` 会弹出成员列表（带头像）：↑↓ 选择、Enter/Tab 或鼠标点选确认、Esc 关闭。没有 @ 任何人时消息只进群、不触发回复。
+- 关闭窗口会最小化到系统托盘（任务继续跑），托盘右键「退出」才彻底退出。
 - 群聊记录：`data/chat.json`；子进程原始输出：`logs/hermes-*.log`。
-- 关闭窗口会最小化到系统托盘，托盘右键退出。

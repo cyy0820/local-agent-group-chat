@@ -211,11 +211,99 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = input.value.trim();
   if (!text) return;
+  hideMention();
   input.value = '';
   input.focus();
   await sendText(text);
 });
+
+/* ---------- @ 成员弹窗 ---------- */
+const mention = { open: false, items: [], index: 0, ctx: null };
+function mentionCtx() {
+  const pos = input.selectionStart;
+  const m = /@([^\s@]*)$/.exec(input.value.slice(0, pos));
+  return m ? { query: m[1], start: m.index } : null;
+}
+function mentionItems(query) {
+  const q = query.toLowerCase();
+  const items = state.members
+    .filter((m) => [m.id, m.name, m.name.replace(/\s+/g, '')].some((a) => a.toLowerCase().startsWith(q)))
+    .map((m) => ({ member: m, insert: m.name }));
+  if ('所有人'.startsWith(query) || 'all'.startsWith(q)) {
+    items.push({ member: { id: 'all', name: '所有人', avatar: 'avatars/all.png', role: '全部已接入成员' }, insert: '所有人' });
+  }
+  return items;
+}
+function hideMention() {
+  mention.open = false;
+  mention.items = [];
+  mention.index = 0;
+  $('#mention-popup').hidden = true;
+}
+function renderMention() {
+  const ctx = mentionCtx();
+  const pop = $('#mention-popup');
+  if (!ctx) return hideMention();
+  const items = mentionItems(ctx.query);
+  if (!items.length) return hideMention();
+  mention.open = true;
+  mention.items = items;
+  mention.ctx = ctx;
+  if (mention.index >= items.length) mention.index = 0;
+  pop.textContent = '';
+  items.forEach((it, i) => {
+    const row = el('button', 'mention-item' + (i === mention.index ? ' active' : ''));
+    row.type = 'button';
+    const av = makeAvatar(it.member, true);
+    paintAvatar(av, state.statuses[it.member.id] || 'idle');
+    row.append(av, el('span', 'mention-name', it.member.name), el('span', 'mention-role', it.member.role));
+    row.addEventListener('mousedown', (e) => { e.preventDefault(); acceptMention(i); });
+    pop.append(row);
+  });
+  pop.hidden = false;
+}
+function acceptMention(i) {
+  const it = mention.items[i != null ? i : mention.index];
+  if (!it || !mention.ctx) return;
+  const before = input.value.slice(0, mention.ctx.start);
+  const after = input.value.slice(input.selectionStart);
+  const insert = '@' + it.insert + ' ';
+  input.value = before + insert + after;
+  const caret = before.length + insert.length;
+  input.setSelectionRange(caret, caret);
+  hideMention();
+  input.focus();
+}
+input.addEventListener('input', () => {
+  mention.index = 0;
+  renderMention();
+});
+input.addEventListener('blur', () => setTimeout(hideMention, 150));
 input.addEventListener('keydown', (e) => {
+  if (mention.open) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      mention.index = (mention.index + 1) % mention.items.length;
+      renderMention();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      mention.index = (mention.index - 1 + mention.items.length) % mention.items.length;
+      renderMention();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      acceptMention();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hideMention();
+      return;
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     form.requestSubmit();
@@ -252,6 +340,35 @@ window.__smoke = async () => {
   out.send.bubbleAvatar = bubble ? (bubble._img.getAttribute('src') || '').split('/').pop() : null;
   out.send.bubbleLoaded = bubble ? bubble._img.naturalWidth > 0 : false;
   out.send.finalStatus = state.statuses.hermes;
+
+  // 没 @ 任何人不触发回复
+  out.plain = await ipcApi.send('这是一条不 @ 任何人的测试消息');
+
+  // @ 弹窗：输入 @her → 只出现 Hermes → 回车确认 → 插入 @Hermes
+  input.value = '@her';
+  input.setSelectionRange(4, 4);
+  input.dispatchEvent(new Event('input'));
+  const pop = $('#mention-popup');
+  const keys = (k) => input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  out.popup = {
+    open: !pop.hidden,
+    names: [...pop.querySelectorAll('.mention-name')].map((n) => n.textContent),
+    hasAvatarImg: !!pop.querySelector('.mention-item .avatar'),
+    selected: (pop.querySelector('.mention-item.active .mention-name') || {}).textContent || null,
+  };
+  keys('Enter');
+  out.popup.afterEnter = { value: input.value, closed: pop.hidden };
+  // 输入 '@' 全量列表 + 上下键选择“所有人”前的选中项移动
+  input.value = '@';
+  input.setSelectionRange(1, 1);
+  input.dispatchEvent(new Event('input'));
+  out.popup.allCount = pop.querySelectorAll('.mention-item').length;
+  keys('ArrowDown');
+  out.popup.afterArrowDown = (pop.querySelector('.mention-item.active .mention-name') || {}).textContent || null;
+  keys('Escape');
+  out.popup.escClosed = pop.hidden;
+  input.value = '';
+  input.dispatchEvent(new Event('input'));
   return out;
 };
 
