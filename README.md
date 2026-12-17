@@ -11,7 +11,7 @@
 | 阶段 | 内容 | 状态 |
 |------|------|------|
 | 阶段 0 | 本机探测（node / 三个 CLI / GitHub） | ✅ 2026-12-17 |
-| 阶段 1 | Electron 骨架 + 群聊界面 + 只接 Hermes | ⬜ 待做 |
+| 阶段 1 | Electron 骨架 + 群聊界面 + 只接 Hermes | 🟡 进行中（@Hermes 对话、记录持久化、头像状态切换已跑通；待：@ 弹窗、桌面快捷方式/打包） |
 | 阶段 2 | 接 Claude Code、Codex，流式/续聊/取消/超时 | ⬜ 待做 |
 | 阶段 3 | 群主模式、多状态头像图、任务区、导出 | ⬜ 待做 |
 | 阶段 4 | DeepSeek Harness（可选） | ⬜ 待做 |
@@ -32,8 +32,9 @@
 src/
   main/                主进程（Node.js）
     main.js            入口：窗口 + 托盘 + 生命周期
-    ipc.js             渲染进程 ↔ 主进程通信
-    router.js          @ 解析、排队、共享上下文
+    preload.js         给渲染进程暴露受限 IPC 接口
+    ipc.js             渲染进程 ↔ 主进程通信（@ 路由、状态推送、取消）
+    router.js          @ 解析、共享上下文
     store.js           群聊/任务记录、session_id 存储（data/chat.json）
     adapters/          每个 agent 一个适配器，统一接口（base.js）
       hermes.js        Hermes（阶段 1）
@@ -42,10 +43,13 @@ src/
       deepseek.js      DeepSeek Harness（预留，阶段 4）
   renderer/            界面（HTML/CSS/JS）
     index.html  styles.css  renderer.js
+    avatar.js          状态 → 头像路径与回退顺序（渲染进程和测试共用）
+tests/
+  avatar.test.js       头像状态图/回退检查（node --test）
 docs/                  方案文档
-avatars/               虚拟形象图（缺图时应用用占位）
+avatars/               五位成员形象图 + 状态图（muse/deepseek/claude/codex/hermes 各 7 张）
 config.example.json    成员配置示例；真实 config.json 不入库
-package.json           项目清单（无依赖，阶段 1 再装 Electron）
+package.json           项目清单（Electron 45.8.1，devDependency）
 ```
 
 本地数据（都在 `.gitignore` 里，不进仓库）：
@@ -59,13 +63,25 @@ logs/                  子进程原始输出
 
 ## 虚拟形象（动态）
 
-每个成员的头像要能看出状态（待机 / 思考 / 干活 / 完成 / 等你确认 / 出错 / 离线），成员名单和消息气泡旁的头像都要有区分。
+每个成员的头像能看出状态（待机 / 思考 / 干活 / 完成 / 等你确认 / 出错 / 离线），成员名单和消息气泡旁的头像都有区分。
 
-- **阶段 1（静态图 + CSS 动画）**：只用 `avatars/<成员>.png`，靠 CSS 动画表现状态——待机时轻轻上下浮动；思考/等待回复时左右小幅歪头，旁边显示省略号动画；正在回复时小幅度弹跳；出错时抖一下并显示红色状态点；离线或不可用时变灰。
-- **阶段 3（多状态图）**：文件名约定 `avatars/<成员>-idle.png`、`<成员>-thinking.png`、`<成员>-working.png`、`<成员>-happy.png`、`<成员>-error.png`、`<成员>-sleeping.png`；状态切换时换图并淡入过渡。缺哪张就自动回退到 `avatars/<成员>.png`，再缺就回退到彩色圆圈占位——不报错、不显示破图。状态图由 Muse 统一画，代码只负责换图机制和回退逻辑。
+- 状态 → 图片：`idle` 待机、`thinking` 思考中、`working` 干活中、`happy` 完成、`error` 出错、`sleeping` 离线/未接入，对应 `avatars/<成员>-<状态>.png`。
+- 状态怎么来：空闲/离线用 `idle`/`sleeping`；被 @ 后等待回复用 `thinking`；执行中/流式输出用 `working`（Hermes 非流式，期间一直是 `thinking`）；回复完成短暂显示 `happy`（2.5 秒）再回 `idle`；出错用 `error`（并保持红色状态点）。
+- 回退：缺状态图 → `avatars/<成员>.png` → 彩色圆圈占位（带名字首字），不报错、不显示破图。
+- CSS 动画：待机轻微浮动、思考歪头 + 省略号、回复时弹跳、完成弹一下、出错抖动、离线变灰。
+- 五位成员（muse、deepseek、claude、codex、hermes）各有 1 张形象图 + 6 张状态图，共 35 张，状态图由 Muse 画，代码只负责换图与回退。
 
-验收：@ 一个成员后头像立刻进入思考/工作状态动画；回复完成回到待机浮动；把某个 agent 的命令改错时头像进入出错状态且有明确提示；全程动画不卡顿、不影响打字和滚动。
+验收：@ 一个成员后头像立刻进入思考/工作动画；回复完成回到待机浮动；把某个 agent 的命令改错时头像进入出错状态且有明确提示；全程动画不卡顿、不影响打字和滚动。
 
 ## 如何启动
 
-阶段 1 完成后补充。当前尚无应用程序代码。
+```bash
+cd D:\33485\local-agent-group-chat
+npm start                     # 开发态启动（Electron 窗口）
+npm test                      # 头像状态图/回退检查
+electron . --smoke            # 自测：切换 6 个状态 + 真实 @Hermes 一次，输出 SMOKE_RESULT
+```
+
+- 首次使用把 `config.example.json` 复制成 `config.json`，把 `members[].cli` 改成你本机的命令路径（本机 Hermes 用绝对路径），`enabled` 表示是否接入（阶段 1 只有 hermes 为 true）。
+- 群聊记录：`data/chat.json`；子进程原始输出：`logs/hermes-*.log`。
+- 关闭窗口会最小化到系统托盘，托盘右键退出。

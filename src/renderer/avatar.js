@@ -1,0 +1,18 @@
+// 头像状态 → 图片路径（渲染进程和 node 测试共用）
+// 状态图 avatars/<成员>-<状态>.png，缺图回退到成员形象图 <成员>.png，再缺由界面画彩色圆圈占位
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.AvatarUtil = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  const STATES = ['idle', 'thinking', 'working', 'happy', 'error', 'sleeping'];
+
+  function candidates(member, status) {
+    const base = member.avatar || `avatars/${member.id}.png`;
+    const list = [];
+    if (STATES.includes(status)) list.push(`avatars/${member.id}-${status}.png`);
+    list.push(base);
+    return list;
+  }
+
+  return { STATES, candidates };
+});

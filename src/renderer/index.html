@@ -1,1 +1,29 @@
-<!-- 群聊界面：左侧成员名单 / 中间消息 / 右侧任务区（待实现 · 阶段 1） -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Agent 群聊</title>
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="members" aria-label="成员名单"></aside>
+    <main id="chat">
+      <header id="chat-head">Agent 群聊 · 在消息里 @ 成员才会触发回复</header>
+      <div id="messages"></div>
+      <form id="composer">
+        <textarea id="input" rows="2" placeholder="输入消息，@成员 触发回复。Enter 发送，Shift+Enter 换行"></textarea>
+        <button type="submit">发送</button>
+      </form>
+    </main>
+    <aside id="tasks-panel">
+      <h2>任务</h2>
+      <div id="task-list"></div>
+    </aside>
+  </div>
+  <script src="avatar.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
