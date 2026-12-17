@@ -29,9 +29,32 @@
 ## 目录
 
 ```
-docs/        方案文档
-avatars/     虚拟形象图（缺图时应用用占位）
-config.example.json  成员配置示例（真实 config.json 不入库）
+src/
+  main/                主进程（Node.js）
+    main.js            入口：窗口 + 托盘 + 生命周期
+    ipc.js             渲染进程 ↔ 主进程通信
+    router.js          @ 解析、排队、共享上下文
+    store.js           群聊/任务记录、session_id 存储（data/chat.json）
+    adapters/          每个 agent 一个适配器，统一接口（base.js）
+      hermes.js        Hermes（阶段 1）
+      claude.js        Claude Code（阶段 2）
+      codex.js         Codex（阶段 2）
+      deepseek.js      DeepSeek Harness（预留，阶段 4）
+  renderer/            界面（HTML/CSS/JS）
+    index.html  styles.css  renderer.js
+docs/                  方案文档
+avatars/               虚拟形象图（缺图时应用用占位）
+config.example.json    成员配置示例；真实 config.json 不入库
+package.json           项目清单（无依赖，阶段 1 再装 Electron）
+```
+
+本地数据（都在 `.gitignore` 里，不进仓库）：
+
+```
+config.json            本机配置（成员、命令、超时）
+agents/hermes|claude|codex/   各成员工作目录
+data/                  群聊记录 chat.json
+logs/                  子进程原始输出
 ```
 
 ## 虚拟形象（动态）

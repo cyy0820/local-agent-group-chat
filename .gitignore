@@ -11,9 +11,10 @@ config.json
 *.pem
 *.key
 
-# 群聊记录、任务记录、日志（只存在本地，不进公开仓库）
+# 群聊记录、任务记录、日志、各成员工作目录（只存在本地，不进公开仓库）
 data/
 logs/
+agents/
 *.log
 *.sqlite
 *.sqlite3

@@ -1,0 +1,10 @@
+{
+  "name": "local-agent-group-chat",
+  "version": "0.0.0",
+  "description": "本地桌面版 Agent 群聊（Electron）",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron ."
+  }
+}
