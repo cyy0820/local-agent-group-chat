@@ -32,12 +32,13 @@ async function waitImg(img, wrap) {
   }
 }
 
-/* ---------- 头像：每个成员一张静态半身图，加载失败退回彩色圆圈占位 ---------- */
-function makeAvatar(member, small) {
+/* ---------- 头像：每个成员一张静态半身图；只有离线时换成趴着睡觉的图并变灰 ---------- */
+function makeAvatar(member, small, status = 'idle') {
   const wrap = el('div', 'avatar' + (small ? ' sm' : ''));
   wrap.dataset.member = member.id;
   wrap._member = member;
-  wrap._src = member.avatar || `avatars/${member.id}.png`;
+  wrap._base = member.avatar || `avatars/${member.id}.png`;
+  wrap._status = status;
   const img = document.createElement('img');
   img.alt = member.name;
   img.draggable = false;
@@ -52,21 +53,30 @@ function makeAvatar(member, small) {
 
 function paintAvatar(wrap) {
   const img = wrap._img;
-  const src = '../../' + wrap._src;
+  // 离线：<成员>-sleeping.png（趴着睡觉）→ 缺图回退 <成员>.png → 彩色圆圈
+  const cands = (wrap._status === 'sleeping'
+    ? [`avatars/${wrap._member.id}-sleeping.png`, wrap._base]
+    : [wrap._base]).map((p) => '../../' + p);
+  let i = 0;
   wrap._fb.hidden = true;
   img.style.display = '';
   img.onload = () => { img.style.opacity = '1'; };
   img.onerror = () => {
+    i += 1;
+    if (i < cands.length) {
+      img.src = cands[i];
+      return;
+    }
     img.onerror = null;
     img.onload = null;
     img.style.display = 'none';
     wrap._fb.hidden = false;
   };
-  if (img.getAttribute('src') === src && img.complete && img.naturalWidth > 0) {
+  if (img.getAttribute('src') === cands[0] && img.complete && img.naturalWidth > 0) {
     img.style.opacity = '1';
   } else {
     img.style.opacity = '0';
-    img.src = src;
+    img.src = cands[0];
   }
 }
 
@@ -85,8 +95,15 @@ function setStatus(id, status, silent) {
     card.dataset.status = status;
     card._label.textContent = STATE_LABEL[status] || status;
   }
+  const crossing = (prev === 'sleeping') !== (status === 'sleeping');
   document.querySelectorAll(`.avatar[data-member="${id}"]`).forEach((w) => {
     w.classList.toggle('offline', status === 'sleeping');
+    if (crossing) {
+      w._status = status;
+      paintAvatar(w);
+    } else {
+      w._status = status;
+    }
   });
 }
 
@@ -148,7 +165,7 @@ function renderMembers() {
     const card = el('div', 'member');
     card.dataset.id = m.id;
     const status = state.statuses[m.id] || (m.enabled ? 'idle' : 'sleeping');
-    const avatar = makeAvatar(m, false);
+    const avatar = makeAvatar(m, false, status);
     avatar.classList.toggle('offline', status === 'sleeping');
     const info = el('div', 'info');
     info.append(el('div', 'name', m.name), el('div', 'role', m.role));
@@ -178,7 +195,7 @@ function addMessage(m) {
     if (m.role === 'agent') {
       const member = state.members.find((x) => x.id === m.memberId)
         || { id: m.memberId, name: m.name, avatar: `avatars/${m.memberId}.png` };
-      const av = makeAvatar(member, true);
+      const av = makeAvatar(member, true, state.statuses[m.memberId] || 'idle');
       av.classList.toggle('offline', state.statuses[m.memberId] === 'sleeping');
       row.append(av);
     }
@@ -299,7 +316,7 @@ function renderMention() {
   items.forEach((it, i) => {
     const row = el('button', 'mention-item' + (i === mention.index ? ' active' : ''));
     row.type = 'button';
-    const av = makeAvatar(it.member, true);
+    const av = makeAvatar(it.member, true, state.statuses[it.member.id] || 'sleeping');
     av.classList.add('xs');
     av.classList.toggle('offline', (state.statuses[it.member.id] || 'sleeping') === 'sleeping');
     row.append(av, el('span', 'mention-name', it.member.name), el('span', 'mention-role', it.member.role));

@@ -44,9 +44,9 @@ src/
   renderer/            界面（HTML/CSS/JS）
     index.html  styles.css  renderer.js
 tests/
-  avatar.test.js       头像文件检查（5 张静态图，无状态图/动图）
+  avatar.test.js       头像文件检查（5 张半身图 + 5 张 sleeping 图，无动图）
 docs/                  方案文档
-avatars/               五位成员半身头像（muse/deepseek/claude/codex/hermes 各 1 张 png）
+avatars/               五位成员半身头像（各 1 张 png）+ 离线睡觉图 <成员>-sleeping.png（各 1 张）
 config.example.json    成员配置示例；真实 config.json 不入库
 package.json           项目清单（Electron 45.8.1，devDependency）
 ```
@@ -62,7 +62,7 @@ logs/                  子进程原始输出
 
 ## 虚拟形象（静态头像 + 状态点/文字）
 
-每个成员只有**一张静态半身头像**（`avatars/<成员>.png`，muse/deepseek/claude/codex/hermes 共 5 张），成员名单和消息气泡旁都用它，圆形裁切（`object-fit: contain` 铺满圆形，头、身体、耳朵/龙角都不裁掉）。**不再按状态换图，也没有任何头像动画/动图**；万一头像加载失败，回退成带名字首字的彩色圆圈，不显示破图。
+每个成员平时显示**一张静态半身头像**（`avatars/<成员>.png`，muse/deepseek/claude/codex/hermes 共 5 张），成员名单和消息气泡旁都用它，圆形裁切（`object-fit: contain` 铺满圆形，头、身体、耳朵/龙角都不裁掉）。**不按状态换图，也没有任何头像动画/动图**；万一头像加载失败，回退成带名字首字的彩色圆圈，不显示破图。
 
 状态只靠成员卡片头像旁边的**状态点 + 文字**表示：
 
@@ -74,7 +74,7 @@ logs/                  子进程原始输出
 | 出错 | 红点 | 出错（聊天区同时有错误提示） |
 | 离线（未接入 / 不可用） | 灰点 | 离线 |
 
-**唯一会改变头像本身的情况是离线**：离线时头像变灰（灰度 + 变淡）、状态点灰色、文字「离线」；一上线（恢复空闲/思考等）立刻恢复彩色。其它状态头像始终是同一张图不动。
+**唯一会变化的情况是离线**：离线显示「趴着睡觉」的图 `avatars/<成员>-sleeping.png`（缺图回退到半身图），头像变灰（灰度 + 变淡）、状态点灰色、文字「离线」；一上线（恢复空闲/思考等）立刻换回半身图并恢复彩色。其它状态头像始终是同一张半身图不动。
 
 尺寸：成员名单里的头像 48px，消息气泡旁的头像 64px，@ 弹窗里的头像 32px。
 
