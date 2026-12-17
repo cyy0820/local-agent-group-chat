@@ -50,8 +50,9 @@ body {
 .avatar[data-member="codex"] .avatar-fallback { background: #10a37f; }
 .avatar[data-member="deepseek"] .avatar-fallback { background: #4d6bfe; }
 .avatar[data-member="muse"] .avatar-fallback { background: #e879f9; }
-/* 唯一例外：离线时换成「趴着睡觉」的图并变灰，其它状态头像始终不变 */
-.avatar.offline img { filter: grayscale(1) brightness(.72); opacity: .5 !important; }
+/* 唯一例外：离线时换成「趴着睡觉」的图并变灰（铺满圆形，像以前一样），其它状态头像始终不变 */
+.avatar.offline { background: transparent; }
+.avatar.offline img { object-fit: cover; filter: grayscale(1) brightness(.72); opacity: .5 !important; }
 
 @keyframes dot {
   0%, 80%, 100% { opacity: .25; transform: translateY(0); }
