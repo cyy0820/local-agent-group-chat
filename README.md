@@ -47,7 +47,7 @@ src/
 tests/
   avatar.test.js       头像状态图/回退检查（node --test）
 docs/                  方案文档
-avatars/               五位成员形象图 + 状态图（muse/deepseek/claude/codex/hermes 各 7 张）
+avatars/               五位成员形象图 + 状态图 png（各 7 张）+ 循环动图 webp（如 hermes-idle.webp）
 config.example.json    成员配置示例；真实 config.json 不入库
 package.json           项目清单（Electron 45.8.1，devDependency）
 ```
@@ -65,11 +65,12 @@ logs/                  子进程原始输出
 
 每个成员的头像能看出状态（待机 / 思考 / 干活 / 完成 / 等你确认 / 出错 / 离线），成员名单和消息气泡旁的头像都有区分。
 
-- 状态 → 图片：`idle` 待机、`thinking` 思考中、`working` 干活中、`happy` 完成、`error` 出错、`sleeping` 离线/未接入，对应 `avatars/<成员>-<状态>.png`。
+- 状态 → 图片：`idle` 待机、`thinking` 思考中、`working` 干活中、`happy` 完成、`error` 出错、`sleeping` 离线/未接入。
+- 加载顺序（逐级回退，缺图不报错、不显示破图）：`avatars/<成员>-<状态>.webp`（循环动图）→ `avatars/<成员>-<状态>.png` → `avatars/<成员>.png` → 彩色圆圈占位（名字首字）。以后把动图按 `avatars/<成员>-<状态>.webp` 命名放进 `avatars/` 即自动生效，不用改代码。
+- 目前收录的动图只有样例 `avatars/hermes-idle.webp`（4 秒 / 12fps / 384×384 / 无限循环 / 约 400 KB，由 10 秒 960px 原视频截前 4 秒压制）。其他状态和成员暂用静态 png。
 - 状态怎么来：空闲/离线用 `idle`/`sleeping`；被 @ 后等待回复用 `thinking`；执行中/流式输出用 `working`（Hermes 非流式，期间一直是 `thinking`）；回复完成短暂显示 `happy`（2.5 秒）再回 `idle`；出错用 `error`（并保持红色状态点）。
-- 回退：缺状态图 → `avatars/<成员>.png` → 彩色圆圈占位（带名字首字），不报错、不显示破图。
-- CSS 动画：待机轻微浮动、思考歪头 + 省略号、回复时弹跳、完成弹一下、出错抖动、离线变灰。
-- 五位成员（muse、deepseek、claude、codex、hermes）各有 1 张形象图 + 6 张状态图，共 35 张，状态图由 Muse 画，代码只负责换图与回退。
+- 动画与省电：CSS 动画负责待机浮动、思考歪头 + 省略号、干活弹跳、完成弹一下、出错抖动、离线变灰；窗口最小化到托盘或切到后台时（`document.hidden`）头像临时换成静态 png，动图停止播放，回到窗口再换回 webp。
+- 五位成员（muse、deepseek、claude、codex、hermes）各有 1 张形象图 + 6 张状态图 png，共 35 张，状态图由 Muse 画，代码只负责换图与回退。
 
 验收：@ 一个成员后头像立刻进入思考/工作动画；回复完成回到待机浮动；把某个 agent 的命令改错时头像进入出错状态且有明确提示；全程动画不卡顿、不影响打字和滚动。
 

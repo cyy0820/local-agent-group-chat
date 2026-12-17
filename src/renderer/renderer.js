@@ -4,7 +4,7 @@ const { STATES, candidates } = window.AvatarUtil;
 const STATE_LABEL = { idle: '待机', thinking: '思考中', working: '干活中', happy: '完成', error: '出错', sleeping: '离线' };
 const TASK_LABEL = { thinking: '思考中', working: '干活中', done: '完成', error: '出错', cancelled: '已取消' };
 
-const state = { members: [], messages: [], tasks: [], statuses: {}, statusLog: [], seen: new Set(), smokeStart: 0 };
+const state = { members: [], messages: [], tasks: [], statuses: {}, statusLog: [], seen: new Set(), smokeStart: 0, avatarPaused: false };
 const $ = (s) => document.querySelector(s);
 
 function el(tag, cls, text) {
@@ -23,14 +23,13 @@ async function waitFor(fn, timeout = 90000, step = 200) {
   }
   return null;
 }
-function waitImg(img) {
-  return new Promise((res) => {
-    if (img.complete) return res();
-    const done = () => res();
-    img.addEventListener('load', done, { once: true });
-    img.addEventListener('error', done, { once: true });
-    setTimeout(res, 3000);
-  });
+async function waitImg(img, wrap) {
+  const end = Date.now() + 3000;
+  while (Date.now() < end) {
+    if (img.style.display !== 'none' && img.complete && img.naturalWidth > 0) return;
+    if (wrap && wrap._fb && !wrap._fb.hidden) return;
+    await sleep(30);
+  }
 }
 
 /* ---------- 头像：按状态换图，缺图回退 <成员>.png，再缺显示彩色圆圈 ---------- */
@@ -56,7 +55,10 @@ function paintAvatar(wrap, status) {
   const img = wrap._img;
   wrap.dataset.status = status;
   for (const s of STATES) wrap.classList.toggle('st-' + s, s === status);
-  const cands = candidates(member, status).map((p) => '../../' + p);
+  // 窗口隐藏 / 最小化到托盘时暂停动图：直接用静态 png，回到可见再换回 webp
+  const cands = candidates(member, status)
+    .filter((p) => !(state.avatarPaused && p.endsWith('.webp')))
+    .map((p) => '../../' + p);
   let i = 0;
   wrap._fb.hidden = true;
   img.style.display = '';
@@ -79,6 +81,17 @@ function paintAvatar(wrap, status) {
     img.src = cands[0];
   }
 }
+
+function refreshAvatars() {
+  document.querySelectorAll('.avatar').forEach((w) => paintAvatar(w, w.dataset.status || 'idle'));
+}
+function setAvatarAnimationPaused(paused) {
+  if (state.avatarPaused === paused) return;
+  state.avatarPaused = paused;
+  refreshAvatars();
+}
+// 窗口最小化到托盘 / 切到后台时 document.hidden 变 true → 暂停 webp 动图，回来再续播
+document.addEventListener('visibilitychange', () => setAvatarAnimationPaused(document.hidden));
 
 function setStatus(id, status, silent) {
   const prev = state.statuses[id];
@@ -316,7 +329,7 @@ window.__smoke = async () => {
   const card = document.querySelector('.member[data-id="hermes"] .avatar');
   for (const st of STATES) {
     setStatus('hermes', st);
-    await waitImg(card._img);
+    await waitImg(card._img, card);
     out.states.push({
       state: st,
       src: (card._img.getAttribute('src') || '').split('/').pop(),
@@ -326,7 +339,15 @@ window.__smoke = async () => {
     });
   }
   setStatus('hermes', 'idle');
-  await waitImg(card._img);
+  await waitImg(card._img, card);
+  out.idle = { src: (card._img.getAttribute('src') || '').split('/').pop(), loaded: card._img.naturalWidth > 0 };
+  // 隐藏/最小化时暂停动图 → 换静态 png；回来后恢复 webp
+  setAvatarAnimationPaused(true);
+  await waitImg(card._img, card);
+  out.paused = { src: (card._img.getAttribute('src') || '').split('/').pop(), loaded: card._img.naturalWidth > 0 };
+  setAvatarAnimationPaused(false);
+  await waitImg(card._img, card);
+  out.resumed = { src: (card._img.getAttribute('src') || '').split('/').pop(), loaded: card._img.naturalWidth > 0 };
 
   state.statusLog = [];
   state.smokeStart = Date.now();
