@@ -1,10 +1,10 @@
-// 渲染进程：成员列表 / 消息渲染 / @ 输入 / 头像状态切换
+// 渲染进程：成员列表 / 消息渲染 / @ 输入 / 头像（单张静态半身图，状态用点+文字表示）
 const ipcApi = window.api;
-const { STATES, candidates } = window.AvatarUtil;
-const STATE_LABEL = { idle: '待机', thinking: '思考中', working: '干活中', happy: '完成', error: '出错', sleeping: '离线' };
+const STATE_LABEL = { idle: '空闲', thinking: '思考中…', working: '思考中…', happy: '完成', error: '出错', sleeping: '离线' };
+const STATES = ['idle', 'thinking', 'working', 'happy', 'error', 'sleeping'];
 const TASK_LABEL = { thinking: '思考中', working: '干活中', done: '完成', error: '出错', cancelled: '已取消' };
 
-const state = { members: [], messages: [], tasks: [], statuses: {}, statusLog: [], seen: new Set(), smokeStart: 0, avatarPaused: false };
+const state = { members: [], messages: [], tasks: [], statuses: {}, statusLog: [], seen: new Set(), smokeStart: 0 };
 const $ = (s) => document.querySelector(s);
 
 function el(tag, cls, text) {
@@ -32,66 +32,43 @@ async function waitImg(img, wrap) {
   }
 }
 
-/* ---------- 头像：按状态换图，缺图回退 <成员>.png，再缺显示彩色圆圈 ---------- */
+/* ---------- 头像：每个成员一张静态半身图，加载失败退回彩色圆圈占位 ---------- */
 function makeAvatar(member, small) {
   const wrap = el('div', 'avatar' + (small ? ' sm' : ''));
   wrap.dataset.member = member.id;
   wrap._member = member;
+  wrap._src = member.avatar || `avatars/${member.id}.png`;
   const img = document.createElement('img');
   img.alt = member.name;
   img.draggable = false;
   const fb = el('div', 'avatar-fallback', member.name.slice(0, 1).toUpperCase());
   fb.hidden = true;
-  const dots = el('span', 'dots');
-  dots.append(el('i'), el('i'), el('i'));
-  wrap.append(img, fb, dots);
+  wrap.append(img, fb);
   wrap._img = img;
   wrap._fb = fb;
+  paintAvatar(wrap);
   return wrap;
 }
 
-function paintAvatar(wrap, status) {
-  const member = wrap._member;
+function paintAvatar(wrap) {
   const img = wrap._img;
-  wrap.dataset.status = status;
-  for (const s of STATES) wrap.classList.toggle('st-' + s, s === status);
-  // 窗口隐藏 / 最小化到托盘时暂停动图：直接用静态 png，回到可见再换回 webp
-  const cands = candidates(member, status)
-    .filter((p) => !(state.avatarPaused && p.endsWith('.webp')))
-    .map((p) => '../../' + p);
-  let i = 0;
+  const src = '../../' + wrap._src;
   wrap._fb.hidden = true;
   img.style.display = '';
   img.onload = () => { img.style.opacity = '1'; };
   img.onerror = () => {
-    i += 1;
-    if (i < cands.length) {
-      img.src = cands[i];
-    } else {
-      img.onerror = null;
-      img.onload = null;
-      img.style.display = 'none';
-      wrap._fb.hidden = false;
-    }
+    img.onerror = null;
+    img.onload = null;
+    img.style.display = 'none';
+    wrap._fb.hidden = false;
   };
-  if (img.getAttribute('src') === cands[0] && img.complete && img.naturalWidth > 0) {
+  if (img.getAttribute('src') === src && img.complete && img.naturalWidth > 0) {
     img.style.opacity = '1';
   } else {
     img.style.opacity = '0';
-    img.src = cands[0];
+    img.src = src;
   }
 }
-
-function refreshAvatars() {
-  document.querySelectorAll('.avatar').forEach((w) => paintAvatar(w, w.dataset.status || 'idle'));
-}
-function setAvatarAnimationPaused(paused) {
-  if (state.avatarPaused === paused) return;
-  state.avatarPaused = paused;
-  refreshAvatars();
-}
-// 窗口最小化到托盘 / 切到后台时 document.hidden 变 true → 暂停 webp 动图，回来再续播
-document.addEventListener('visibilitychange', () => setAvatarAnimationPaused(document.hidden));
 
 function setStatus(id, status, silent) {
   const prev = state.statuses[id];
@@ -107,11 +84,9 @@ function setStatus(id, status, silent) {
   if (card) {
     card.dataset.status = status;
     card._label.textContent = STATE_LABEL[status] || status;
-    paintAvatar(card._avatar, status);
   }
   document.querySelectorAll(`.avatar[data-member="${id}"]`).forEach((w) => {
-    if (card && w === card._avatar) return;
-    paintAvatar(w, status);
+    w.classList.toggle('offline', status === 'sleeping');
   });
 }
 
@@ -123,17 +98,14 @@ function showPending(member, status) {
   if (!row) {
     row = el('div', 'msg agent pending');
     const av = makeAvatar(member, true);
-    paintAvatar(av, status);
     const bubble = el('div', 'bubble');
     const text = el('div', 'text pending-text');
     bubble.append(el('div', 'meta', member.name), text);
     row.append(av, bubble);
     row._textEl = text;
-    row._avatar = av;
     $('#messages').append(row);
     pendingRows.set(member.id, row);
   }
-  paintAvatar(row._avatar, status);
   const streamed = pendingStream.get(member.id);
   if (streamed) {
     row._textEl.textContent = streamed;
@@ -175,21 +147,20 @@ function renderMembers() {
   for (const m of state.members) {
     const card = el('div', 'member');
     card.dataset.id = m.id;
+    const status = state.statuses[m.id] || (m.enabled ? 'idle' : 'sleeping');
     const avatar = makeAvatar(m, false);
+    avatar.classList.toggle('offline', status === 'sleeping');
     const info = el('div', 'info');
     info.append(el('div', 'name', m.name), el('div', 'role', m.role));
     const st = el('div', 'status');
-    const label = el('span', 'st-label', '');
+    const label = el('span', 'st-label', STATE_LABEL[status] || status);
     st.append(el('span', 'dot'), label);
     info.append(st);
     card.append(avatar, info);
     card._avatar = avatar;
     card._label = label;
     box.append(card);
-    const status = state.statuses[m.id] || (m.enabled ? 'idle' : 'sleeping');
     card.dataset.status = status;
-    label.textContent = STATE_LABEL[status] || status;
-    paintAvatar(avatar, status);
   }
 }
 
@@ -208,7 +179,7 @@ function addMessage(m) {
       const member = state.members.find((x) => x.id === m.memberId)
         || { id: m.memberId, name: m.name, avatar: `avatars/${m.memberId}.png` };
       const av = makeAvatar(member, true);
-      paintAvatar(av, state.statuses[m.memberId] || 'idle');
+      av.classList.toggle('offline', state.statuses[m.memberId] === 'sleeping');
       row.append(av);
     }
     const bubble = el('div', 'bubble');
@@ -329,7 +300,8 @@ function renderMention() {
     const row = el('button', 'mention-item' + (i === mention.index ? ' active' : ''));
     row.type = 'button';
     const av = makeAvatar(it.member, true);
-    paintAvatar(av, state.statuses[it.member.id] || 'idle');
+    av.classList.add('xs');
+    av.classList.toggle('offline', (state.statuses[it.member.id] || 'sleeping') === 'sleeping');
     row.append(av, el('span', 'mention-name', it.member.name), el('span', 'mention-role', it.member.role));
     row.addEventListener('mousedown', (e) => { e.preventDefault(); acceptMention(i); });
     pop.append(row);
@@ -386,51 +358,58 @@ input.addEventListener('keydown', (e) => {
 
 /* ---------- 自测（electron . --smoke 时由主进程调用） ---------- */
 window.__smoke = async () => {
-  const out = { states: [], send: {} };
+  const out = { states: [] };
   const card = document.querySelector('.member[data-id="hermes"] .avatar');
+  const memberCard = card.closest('.member');
+  await waitImg(card._img, card);
+
+  // 头像始终是同一张静态图；状态变化只影响状态点/文字/离线灰
   for (const st of STATES) {
     setStatus('hermes', st);
     await waitImg(card._img, card);
     out.states.push({
       state: st,
+      label: memberCard._label.textContent,
+      cardStatus: memberCard.dataset.status,
       src: (card._img.getAttribute('src') || '').split('/').pop(),
       loaded: card._img.naturalWidth > 0,
       fallbackVisible: getComputedStyle(card._fb).display !== 'none',
-      cls: card.classList.contains('st-' + st),
+      offline: card.classList.contains('offline'),
+      gray: (getComputedStyle(card._img).filter || '').includes('grayscale'),
     });
   }
   setStatus('hermes', 'idle');
   await waitImg(card._img, card);
-  out.idle = { src: (card._img.getAttribute('src') || '').split('/').pop(), loaded: card._img.naturalWidth > 0 };
-  // 隐藏/最小化时暂停动图 → 换静态 png；回来后恢复 webp
-  setAvatarAnimationPaused(true);
-  await waitImg(card._img, card);
-  out.paused = { src: (card._img.getAttribute('src') || '').split('/').pop(), loaded: card._img.naturalWidth > 0 };
-  setAvatarAnimationPaused(false);
-  await waitImg(card._img, card);
-  out.resumed = { src: (card._img.getAttribute('src') || '').split('/').pop(), loaded: card._img.naturalWidth > 0 };
+  out.idle = {
+    src: (card._img.getAttribute('src') || '').split('/').pop(),
+    loaded: card._img.naturalWidth > 0,
+    pendingBubble: !!document.querySelector('.msg.pending'),
+  };
+  out.sizes = {
+    member: Math.round(document.querySelector('.member .avatar').getBoundingClientRect().width),
+    little: 0,
+  };
 
   state.statusLog = [];
   state.smokeStart = Date.now();
   sendText('@Hermes 只回复：连接成功');
   const pendingEl = await waitFor(() => document.querySelector('.msg.pending'), 6000);
-  out.send.pendingShown = !!pendingEl;
-  out.send.pendingText = pendingEl ? pendingEl.querySelector('.pending-text').textContent : null;
-  out.send.pendingHasAvatar = pendingEl ? !!pendingEl.querySelector('.avatar img') : false;
+  out.send = {
+    pendingShown: !!pendingEl,
+    pendingText: pendingEl ? pendingEl.querySelector('.pending-text').textContent : null,
+    pendingHasAvatar: pendingEl ? !!pendingEl.querySelector('.avatar img') : false,
+  };
   const reply = await waitFor(() => state.messages.find((m) => m.memberId === 'hermes' && m.ts >= state.smokeStart), 120000);
   out.send.reply = reply ? reply.text : null;
   out.send.meta = reply ? reply.meta : null;
   await waitFor(() => state.statuses.hermes === 'idle', 8000);
   out.send.pendingGone = !document.querySelector('.msg.pending');
-  out.sizes = {
-    member: Math.round(document.querySelector('.member .avatar').getBoundingClientRect().width),
-    bubble: Math.round(document.querySelector('.msg.agent .avatar').getBoundingClientRect().width),
-  };
   out.send.statuses = state.statusLog.filter((x) => x.id === 'hermes').map((x) => x.status);
   const bubble = document.querySelector('.msg.agent .avatar');
   out.send.bubbleAvatar = bubble ? (bubble._img.getAttribute('src') || '').split('/').pop() : null;
   out.send.bubbleLoaded = bubble ? bubble._img.naturalWidth > 0 : false;
   out.send.finalStatus = state.statuses.hermes;
+  if (bubble) out.sizes.little = Math.round(bubble.getBoundingClientRect().width);
 
   // 没 @ 任何人不触发回复
   out.plain = await ipcApi.send('这是一条不 @ 任何人的测试消息');
@@ -449,7 +428,6 @@ window.__smoke = async () => {
   };
   keys('Enter');
   out.popup.afterEnter = { value: input.value, closed: pop.hidden };
-  // 输入 '@' 全量列表 + 上下键选择“所有人”前的选中项移动
   input.value = '@';
   input.setSelectionRange(1, 1);
   input.dispatchEvent(new Event('input'));
