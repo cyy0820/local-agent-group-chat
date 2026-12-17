@@ -85,7 +85,8 @@ function run({ cli, prompt, sessionId, cwd, timeoutMs = 600000, logDir, onEvent 
   });
 
   timer = setTimeout(() => {
-    cancelled = `超过 ${Math.round(timeoutMs / 60000)} 分钟没回复，已停止`;
+    const span = timeoutMs >= 60000 ? `${Math.round(timeoutMs / 60000)} 分钟` : `${Math.round(timeoutMs / 1000)} 秒`;
+    cancelled = `超过 ${span}没回复，已停止`;
     child.kill();
   }, timeoutMs);
 

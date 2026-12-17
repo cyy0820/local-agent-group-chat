@@ -431,6 +431,56 @@ window.__smoke = async () => {
   // 没 @ 任何人不触发回复
   out.plain = await ipcApi.send('这是一条不 @ 任何人的测试消息');
 
+  // 阶段 2：Claude Code、Codex（流式文本进占位气泡）以及 @所有人 依次回复
+  async function sendAndWait(id, text, timeout = 150000) {
+    const since = Date.now();
+    sendText(text);
+    let streamed = null;
+    let sawPending = false;
+    let sawWorking = false;
+    const watcher = (async () => {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) {
+        const row = pendingRows.get(id);
+        if (row) {
+          sawPending = true;
+          const t = row._textEl.textContent || '';
+          if (t && !t.includes('正在')) streamed = t;
+        }
+        if (state.statuses[id] === 'working') sawWorking = true;
+        if (state.messages.some((m) => m.memberId === id && m.ts >= since)) break;
+        await sleep(80);
+      }
+    })();
+    const reply = await waitFor(() => state.messages.find((m) => m.memberId === id && m.ts >= since), timeout);
+    await watcher;
+    await waitFor(() => state.statuses[id] === 'idle', 8000);
+    return {
+      reply: reply ? reply.text : null,
+      meta: reply ? reply.meta : null,
+      sessionSaved: !!state.statuses[id],
+      sawPending,
+      sawWorking,
+      streamed: streamed ? streamed.slice(0, 40) : null,
+    };
+  }
+  out.claude = await sendAndWait('claude', '@Claude Code 只回复：连接成功');
+  out.codex = await sendAndWait('codex', '@Codex 只回复：连接成功');
+  out.statusLog2 = state.statusLog.slice();
+
+  const allSince = Date.now();
+  sendText('@所有人 只回复：收到');
+  const allDone = await waitFor(() => {
+    const ms = state.messages.filter((m) => m.role === 'agent' && m.ts >= allSince);
+    return ms.length >= 3 ? ms : null;
+  }, 180000);
+  out.all = {
+    count: allDone ? allDone.length : 0,
+    order: (allDone || []).map((m) => m.memberId),
+    replies: (allDone || []).map((m) => (m.text || '').slice(0, 20)),
+  };
+  await waitFor(() => !document.querySelector('.msg.pending'), 10000);
+
   // @ 弹窗：输入 @her → 只出现 Hermes → 回车确认 → 插入 @Hermes
   input.value = '@her';
   input.setSelectionRange(4, 4);

@@ -16,7 +16,7 @@
       "avatar": "avatars/claude.png",
       "cli": "claude",
       "workdir": "./agents/claude",
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "codex",
@@ -25,7 +25,7 @@
       "avatar": "avatars/codex.png",
       "cli": "codex",
       "workdir": "./agents/codex",
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "deepseek",

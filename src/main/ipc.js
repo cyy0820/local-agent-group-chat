@@ -6,8 +6,12 @@ const { ipcMain } = require('electron');
 const { Store } = require('./store');
 const router = require('./router');
 
-// 已实现的适配器（阶段 1 只有 Hermes）
-const adapters = { hermes: require('./adapters/hermes') };
+// 已实现的适配器（阶段 1：Hermes；阶段 2：Claude Code、Codex）
+const adapters = {
+  hermes: require('./adapters/hermes'),
+  claude: require('./adapters/claude'),
+  codex: require('./adapters/codex'),
+};
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -56,6 +60,7 @@ function register({ appDir, getWindow, config }) {
 
     const handle = adapter.run({
       cli: member.cli,
+      cliArgs: member.cliArgs || [],
       prompt: router.buildPrompt(member, store.data.messages, config),
       sessionId: store.getSession(member.id),
       cwd: ensureDir(path.resolve(appDir, member.workdir || '.')),

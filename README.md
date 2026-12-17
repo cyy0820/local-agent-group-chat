@@ -12,7 +12,7 @@
 |------|------|------|
 | 阶段 0 | 本机探测（node / 三个 CLI / GitHub） | ✅ 2026-12-17 |
 | 阶段 1 | Electron 骨架 + 群聊界面 + 只接 Hermes | ✅ 2026-12-17（@Hermes 对话/续聊、记录持久化、静态半身头像 + 状态点/文字、@ 成员弹窗、打包绿色版 + 桌面快捷方式） |
-| 阶段 2 | 接 Claude Code、Codex，流式/续聊/取消/超时 | ⬜ 待做 |
+| 阶段 2 | 接 Claude Code、Codex，流式/续聊/取消/超时 | ✅ 2026-12-17（Claude Code / Codex 已接入：流式文本进占位气泡、各自 session 续聊、取消、超时、@所有人依次回复） |
 | 阶段 3 | 群主模式、任务区、导出 | 🟡 多状态头像图已取消（改为单张静态半身头像 + 状态点/文字）；用时/token 已显示；待：群主模式、导出记录 |
 | 阶段 4 | DeepSeek Harness（可选） | ⬜ 待做 |
 
@@ -36,10 +36,10 @@ src/
     ipc.js             渲染进程 ↔ 主进程通信（@ 路由、状态推送、取消）
     router.js          @ 解析、共享上下文
     store.js           群聊/任务记录、session_id 存储（data/chat.json）
-    adapters/          每个 agent 一个适配器，统一接口（base.js）
-      hermes.js        Hermes（阶段 1）
-      claude.js        Claude Code（阶段 2）
-      codex.js         Codex（阶段 2）
+    adapters/          每个 agent 一个适配器，统一接口（base.js：JSONL 子进程运行器 + 超时/取消/日志）
+      hermes.js        Hermes（阶段 1：stream-json 事件，session 存 result 行）
+      claude.js        Claude Code（阶段 2：stream-json + --include-partial-messages 逐字流式，--resume 续聊）
+      codex.js         Codex（阶段 2：exec --json，thread_id 续聊；cli=node、cliArgs=[codex.js]）
       deepseek.js      DeepSeek Harness（预留，阶段 4）
   renderer/            界面（HTML/CSS/JS）
     index.html  styles.css  renderer.js
@@ -85,8 +85,8 @@ logs/                  子进程原始输出
 ```bash
 npm install       # 装依赖；Electron 下载慢时设 ELECTRON_MIRROR 为国内镜像
 npm start         # 启动 Electron 窗口
-npm test          # 头像文件检查（5 张静态图，无状态图/动图）
-npm run smoke     # 自测：状态点/文字切换 + 真实 @Hermes 一次 + @ 弹窗 + 占位气泡，输出 SMOKE_RESULT
+npm test          # 头像文件检查（5 张半身图 + 5 张 sleeping 图，无动图）
+npm run smoke     # 自测：状态点/文字切换 + 真实 @Hermes / @Claude Code / @Codex / @所有人 + @ 弹窗 + 占位气泡，输出 SMOKE_RESULT
 npm run package   # 打包绿色版到 dist/AgentGroupChat-win32-x64/
 ```
 
@@ -97,8 +97,15 @@ npm run package   # 打包绿色版到 dist/AgentGroupChat-win32-x64/
 
 使用说明：
 
-- 首次使用把 `config.example.json` 复制成 `config.json`，把 `members[].cli` 改成命令行里能跑的可执行文件路径（例如本机 `hermes` 的完整路径），`enabled` 表示是否接入（阶段 1 只有 hermes 为 true）。
+- 首次使用把 `config.example.json` 复制成 `config.json`，把 `members[].cli` 改成命令行里能跑的可执行文件路径（例如本机 `hermes`、`claude` 的完整路径）；Codex 的 CLI 是 Node 脚本，可写 `cli` 为 node 可执行文件、`cliArgs` 为 `[ "<...>/node_modules/@openai/codex/bin/codex.js" ]`（用绝对路径）。`enabled` 表示是否接入（现在 hermes / claude / codex 为 true，deepseek / muse 仍离线）。
 - 输入框里输入 `@` 会弹出成员列表（带头像）：↑↓ 选择、Enter/Tab 或鼠标点选确认、Esc 关闭。没有 @ 任何人时消息只进群、不触发回复。
-- 被 @ 的成员在思考/干活期间，聊天区会显示一条占位气泡「正在思考… / 正在干活…」（带头像、省略号动画），回复到达后自动替换成正式消息；如果适配器提供流式文本（阶段 2 的 Claude Code / Codex），占位气泡里会实时显示已收到的文字（`chat:send` 同链路上的 `stream` 事件）。
+- 被 @ 的成员在思考/干活期间，聊天区会显示一条占位气泡「正在思考… / 正在干活…」（带头像、省略号动画），回复到达后自动替换成正式消息；流式文本会实时写进占位气泡：
+  - Claude Code：逐 token（`--include-partial-messages` 的 text_delta）实时出字；
+  - Codex：每条 `agent_message` 完成时追加（按段出现）；
+  - Hermes：非流式，只有占位气泡，结束时一次性整段出现。
+- `@所有人`：按成员顺序（Hermes → Claude Code → Codex）依次回复，每人只回一轮，不并行改文件、不自动互相接力。
+- 权限：Claude Code / Codex 都沿用各自 CLI 的默认权限/沙盒设置，不传跳过审批或全放行的开关；被拒绝或被沙盒拦下的操作，其错误文本会作为「出错」提示显示在群里。
+- 排队：所有任务按全局队列串行执行（一个任务跑完再跑下一个），避免多个 agent 同时改文件；每个成员各自的 session_id 保存在 `data/chat.json`，重启后继续用 `--resume` / `codex exec resume` 续聊。
+- 取消 / 超时：右侧任务区有「取消」按钮（杀掉子进程，群里有「已取消」提示）；单次默认 10 分钟超时（`config.json` 的 `timeoutMs`），超时会终止进程并提示。
 - 关闭窗口会最小化到系统托盘（任务继续跑），托盘右键「退出」才彻底退出。
-- 群聊记录：`data/chat.json`；子进程原始输出：`logs/hermes-*.log`。
+- 群聊记录：`data/chat.json`；子进程原始输出：`logs/hermes-*.log`、`logs/claude-*.log`、`logs/codex-*.log`。
