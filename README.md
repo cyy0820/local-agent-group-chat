@@ -95,5 +95,6 @@ npm run package   # 打包绿色版到 dist/AgentGroupChat-win32-x64/
 
 - 首次使用把 `config.example.json` 复制成 `config.json`，把 `members[].cli` 改成命令行里能跑的可执行文件路径（例如本机 `hermes` 的完整路径），`enabled` 表示是否接入（阶段 1 只有 hermes 为 true）。
 - 输入框里输入 `@` 会弹出成员列表（带头像）：↑↓ 选择、Enter/Tab 或鼠标点选确认、Esc 关闭。没有 @ 任何人时消息只进群、不触发回复。
+- 被 @ 的成员在思考/干活期间，聊天区会显示一条占位气泡「正在思考… / 正在干活…」（带头像、省略号动画），回复到达后自动替换成正式消息；如果适配器提供流式文本（阶段 2 的 Claude Code / Codex），占位气泡里会实时显示已收到的文字（`chat:send` 同链路上的 `stream` 事件）。
 - 关闭窗口会最小化到系统托盘（任务继续跑），托盘右键「退出」才彻底退出。
 - 群聊记录：`data/chat.json`；子进程原始输出：`logs/hermes-*.log`。

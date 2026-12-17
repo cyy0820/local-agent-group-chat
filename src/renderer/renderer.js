@@ -97,6 +97,12 @@ function setStatus(id, status, silent) {
   const prev = state.statuses[id];
   state.statuses[id] = status;
   if (!silent && prev !== status) state.statusLog.push({ id, status, t: Date.now() });
+  if (status === 'thinking' || status === 'working') {
+    const member = state.members.find((m) => m.id === id);
+    if (member && member.enabled) showPending(member, status);
+  } else {
+    removePending(id);
+  }
   const card = document.querySelector(`.member[data-id="${id}"]`);
   if (card) {
     card.dataset.status = status;
@@ -107,6 +113,59 @@ function setStatus(id, status, silent) {
     if (card && w === card._avatar) return;
     paintAvatar(w, status);
   });
+}
+
+/* ---------- 正在回复占位气泡 ---------- */
+const pendingRows = new Map();
+const pendingStream = new Map();
+function showPending(member, status) {
+  let row = pendingRows.get(member.id);
+  if (!row) {
+    row = el('div', 'msg agent pending');
+    const av = makeAvatar(member, true);
+    paintAvatar(av, status);
+    const bubble = el('div', 'bubble');
+    const text = el('div', 'text pending-text');
+    bubble.append(el('div', 'meta', member.name), text);
+    row.append(av, bubble);
+    row._textEl = text;
+    row._avatar = av;
+    $('#messages').append(row);
+    pendingRows.set(member.id, row);
+  }
+  paintAvatar(row._avatar, status);
+  const streamed = pendingStream.get(member.id);
+  if (streamed) {
+    row._textEl.textContent = streamed;
+  } else if (!row._label) {
+    const label = el('span', 'pending-label', '');
+    const dots = el('span', 'pending-dots');
+    dots.append(el('i'), el('i'), el('i'));
+    row._textEl.append(label, dots);
+    row._label = label;
+    row._label.textContent = status === 'working' ? '正在干活…' : '正在思考…';
+  } else {
+    row._label.textContent = status === 'working' ? '正在干活…' : '正在思考…';
+  }
+  const box = $('#messages');
+  box.scrollTop = box.scrollHeight;
+}
+function removePending(memberId) {
+  const row = pendingRows.get(memberId);
+  if (row) {
+    row.remove();
+    pendingRows.delete(memberId);
+  }
+  pendingStream.delete(memberId);
+}
+function onStream(ev) {
+  pendingStream.set(ev.id, ev.text || '');
+  const row = pendingRows.get(ev.id);
+  if (row) {
+    row._textEl.textContent = ev.text || '';
+    const box = $('#messages');
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
 /* ---------- 成员名单 ---------- */
@@ -139,6 +198,7 @@ function addMessage(m) {
   if (state.seen.has(m.id)) return;
   state.seen.add(m.id);
   state.messages.push(m);
+  if (m.role === 'agent') removePending(m.memberId);
   const box = $('#messages');
   if (m.role === 'system') {
     box.append(el('div', 'sys', m.text));
@@ -205,6 +265,7 @@ ipcApi.onEvent((ev) => {
   if (ev.type === 'message') addMessage(ev.message);
   else if (ev.type === 'status') setStatus(ev.id, ev.status);
   else if (ev.type === 'task') upsertTask(ev.task);
+  else if (ev.type === 'stream') onStream(ev);
 });
 
 async function init() {
@@ -352,10 +413,19 @@ window.__smoke = async () => {
   state.statusLog = [];
   state.smokeStart = Date.now();
   sendText('@Hermes 只回复：连接成功');
+  const pendingEl = await waitFor(() => document.querySelector('.msg.pending'), 6000);
+  out.send.pendingShown = !!pendingEl;
+  out.send.pendingText = pendingEl ? pendingEl.querySelector('.pending-text').textContent : null;
+  out.send.pendingHasAvatar = pendingEl ? !!pendingEl.querySelector('.avatar img') : false;
   const reply = await waitFor(() => state.messages.find((m) => m.memberId === 'hermes' && m.ts >= state.smokeStart), 120000);
   out.send.reply = reply ? reply.text : null;
   out.send.meta = reply ? reply.meta : null;
   await waitFor(() => state.statuses.hermes === 'idle', 8000);
+  out.send.pendingGone = !document.querySelector('.msg.pending');
+  out.sizes = {
+    member: Math.round(document.querySelector('.member .avatar').getBoundingClientRect().width),
+    bubble: Math.round(document.querySelector('.msg.agent .avatar').getBoundingClientRect().width),
+  };
   out.send.statuses = state.statusLog.filter((x) => x.id === 'hermes').map((x) => x.status);
   const bubble = document.querySelector('.msg.agent .avatar');
   out.send.bubbleAvatar = bubble ? (bubble._img.getAttribute('src') || '').split('/').pop() : null;

@@ -66,6 +66,8 @@ function register({ appDir, getWindow, config }) {
           task.status = ev.status;
           emit({ type: 'task', task });
           setStatus(member.id, ev.status);
+        } else if (ev.type === 'text') {
+          emit({ type: 'stream', id: member.id, text: ev.text || '' });
         }
       },
     });
