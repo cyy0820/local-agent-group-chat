@@ -1,0 +1,32 @@
+{
+  "_comment": "成员配置示例。复制为 config.json 后按本机情况修改；config.json 已被 .gitignore 忽略，不要提交真实配置。",
+  "members": [
+    {
+      "id": "hermes",
+      "name": "Hermes",
+      "role": "群主/调度",
+      "avatar": "avatars/hermes.png",
+      "cli": "hermes",
+      "workdir": "./agents/hermes"
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "role": "工程实现",
+      "avatar": "avatars/claude.png",
+      "cli": "claude",
+      "workdir": "./agents/claude"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "role": "工程实现",
+      "avatar": "avatars/codex.png",
+      "cli": "codex",
+      "workdir": "./agents/codex"
+    }
+  ],
+  "timeoutMs": 600000,
+  "contextMaxMessages": 20,
+  "contextMaxChars": 4000
+}

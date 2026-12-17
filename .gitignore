@@ -1,0 +1,25 @@
+# 依赖与构建产物
+node_modules/
+dist/
+out/
+build/
+
+# 私人配置与密钥（只提交 config.example.json）
+.env
+.env.*
+config.json
+*.pem
+*.key
+
+# 群聊记录、任务记录、日志（只存在本地，不进公开仓库）
+data/
+logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store
